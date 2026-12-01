@@ -17,8 +17,15 @@
   "license": "MIT",
   "authors": [
     {
+      "name": "Edgars Karlsons",
+      "email": "edgars.karlsons@gmail.com",
+      "homepage": "https://edgar.id.lv",
+      "role": "Maintainer"
+    },
+    {
       "name": "Stanislav Prokopov",
-      "email": "stanislav.prokopov@gmail.com"
+      "email": "stanislav.prokopov@gmail.com",
+      "role": "Original author"
     },
     {
       "name": "nedarta contributors",
