@@ -32,10 +32,10 @@ class CompletePurchaseRequest extends AbstractRequest
      */
     public function getData(): array
     {
-        $json = $this->httpRequest->get('json');
-        $mac = $this->httpRequest->get('mac');
+        $json = $this->getCallbackParameter('json');
+        $mac = $this->getCallbackParameter('mac');
 
-        if (!is_string($json) || $json === '' || !is_string($mac) || $mac === '') {
+        if ($json === null || $mac === null) {
             throw new InvalidRequestException('The payment callback is missing its "json" or "mac" parameter.');
         }
 

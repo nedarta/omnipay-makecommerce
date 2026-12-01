@@ -8,6 +8,7 @@ use nedarta\Omnipay\MakeCommerce\ApiClientInterface;
 use nedarta\Omnipay\MakeCommerce\MakeCommerceApiClient;
 use Omnipay\Common\Exception\InvalidRequestException;
 use Omnipay\Common\Message\AbstractRequest as OmnipayAbstractRequest;
+use Symfony\Component\HttpFoundation\Request as HttpRequest;
 
 /**
  * Base class for all MakeCommerce requests.
@@ -158,6 +159,20 @@ abstract class AbstractRequest extends OmnipayAbstractRequest
         $this->apiClient = $apiClient;
 
         return $this;
+    }
+
+    /**
+     * Read a callback parameter from the HTTP request.
+     *
+     * Checks query (GET) first, then the request body (POST). Uses the
+     * parameter bags directly because {@see HttpRequest::get()} was removed
+     * in Symfony 7.
+     */
+    protected function getCallbackParameter(string $name): ?string
+    {
+        $value = $this->httpRequest->query->get($name) ?? $this->httpRequest->request->get($name);
+
+        return is_string($value) && $value !== '' ? $value : null;
     }
 
     /**

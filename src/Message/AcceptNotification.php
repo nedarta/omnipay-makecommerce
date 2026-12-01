@@ -40,10 +40,10 @@ class AcceptNotification extends AbstractRequest implements NotificationInterfac
     {
         parent::initialize($parameters);
 
-        $json = $this->httpRequest->get('json');
-        $mac = $this->httpRequest->get('mac');
+        $json = $this->getCallbackParameter('json');
+        $mac = $this->getCallbackParameter('mac');
 
-        if (is_string($json) && $json !== '' && is_string($mac) && $mac !== '') {
+        if ($json !== null && $mac !== null) {
             try {
                 $verified = $this->getClient()->verifyMac($json, $mac);
             } catch (InvalidRequestException) {
