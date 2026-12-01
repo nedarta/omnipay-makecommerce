@@ -404,6 +404,11 @@ For general Omnipay questions, post on
 feature requests for this driver go to the
 [GitHub issue tracker](https://github.com/nedarta/omnipay-makecommerce/issues).
 
+## Credits
+
+This driver is a complete modernisation of the original Omnipay Maksekeskus
+package — original idea by [Stanislav Prokopov](https://github.com/ophpl/omnipay-maksekeskus).
+
 ## License
 
 This package is released under the [MIT license](LICENSE).
