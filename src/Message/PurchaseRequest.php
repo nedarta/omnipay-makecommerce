@@ -1,59 +1,80 @@
 <?php
 
-namespace Omnipay\Maksekeskus\Message;
+declare(strict_types=1);
 
-use Maksekeskus\Maksekeskus;
-use Omnipay\Common\Exception\InvalidRequestException;
+namespace nedarta\Omnipay\MakeCommerce\Message;
 
+use Omnipay\Common\Message\RedirectResponseInterface;
+
+/**
+ * MakeCommerce purchase request.
+ *
+ * Creates a transaction on the MakeCommerce API. The returned response points
+ * to the payment page or a specific payment method where the customer must be
+ * redirected to complete the payment.
+ */
 class PurchaseRequest extends AbstractRequest
 {
     /**
      * @inheritDoc
+     *
+     * @return array<string, mixed>
      */
-    public function getData()
+    public function getData(): array
     {
-        $this->validate(
-            'amount',
-            'currency',
-            'transactionId',
-            'description',
-            'returnUrl',
-            'cancelUrl',
-            'notifyUrl',
-            'clientIp'
-        );
+        $this->validate('amount', 'currency', 'transactionId', 'returnUrl', 'cancelUrl', 'notifyUrl', 'clientIp');
 
-        $data = array(
-            "transaction" => array(
-                "amount" => $this->getAmount(),
-                "currency" => $this->getCurrency(),
-                "reference" => $this->getTransactionId(),
-                "merchant_data" =>  $this->getDescription(),
-                "transaction_url" => array(
-                    "return_url" => array(
-                        "url" => $this->getReturnUrl(),
-                        "method" => "POST"
-                    ),
-                    "cancel_url" => array(
-                        "url" => $this->getCancelUrl(),
-                        "method" => "POST"
-                    ),
-                    "notification_url" => array(
-                        "url" => $this->getNotifyUrl(),
-                        "method" => "POST"
-                    )
-                )
-            ),
-            "customer" => array(
-                "ip" => $this->getClientIp(),
-                "locale" => $this->getLanguage(),
-            ),
-        );
+        $data = [
+            'transaction' => [
+                'amount' => $this->getAmount(),
+                'currency' => strtoupper((string) $this->getCurrency()),
+                'reference' => $this->getTransactionId(),
+                'transaction_url' => [
+                    'return_url' => [
+                        'url' => $this->getReturnUrl(),
+                        'method' => 'GET',
+                    ],
+                    'cancel_url' => [
+                        'url' => $this->getCancelUrl(),
+                        'method' => 'GET',
+                    ],
+                    'notification_url' => [
+                        'url' => $this->getNotifyUrl(),
+                        'method' => 'POST',
+                    ],
+                ],
+            ],
+            'customer' => [
+                'ip' => $this->getClientIp(),
+            ],
+        ];
 
-        // Setup optional client data
-        if ($card = $this->getCard()) {
-            $data['customer']['email'] = $card->getEmail();
-            $data['customer']['country'] = $card->getBillingCountry();
+        $description = $this->getDescription();
+
+        if ($description !== null && $description !== '') {
+            $data['transaction']['merchant_data'] = $description;
+        }
+
+        $language = $this->getLanguage();
+
+        if ($language !== null) {
+            $data['customer']['locale'] = $language;
+        }
+
+        $card = $this->getCard();
+
+        if ($card !== null) {
+            $email = $card->getEmail();
+
+            if ($email !== null && $email !== '') {
+                $data['customer']['email'] = $email;
+            }
+
+            $country = $card->getBillingCountry();
+
+            if ($country !== null && $country !== '') {
+                $data['customer']['country'] = strtoupper($country);
+            }
         }
 
         return $data;
@@ -61,17 +82,14 @@ class PurchaseRequest extends AbstractRequest
 
     /**
      * @inheritDoc
+     *
+     * @param array<string, mixed> $data
+     * @return PurchaseResponse|RedirectResponseInterface
      */
     public function sendData($data)
     {
-        try {
-            $client = new Maksekeskus($this->getShopId(), $this->getKeyPublishable(), $this->getKeySecret(), $this->getTestMode());
-            $response = $client->createTransaction($data);
-            // the client is returning stdClass, convert to array
-            $response = json_decode(json_encode($response), true);
-            return $this->response = new PurchaseResponse($this, $response, $this->getPaymentMethod());
-        } catch (\Throwable $e) {
-            throw new InvalidRequestException('Failed to request purchase: ' . $e->getMessage(), 0, $e);
-        }
+        $transaction = $this->getClient()->createTransaction($data);
+
+        return $this->response = new PurchaseResponse($this, $transaction, $this->getPaymentMethod());
     }
 }

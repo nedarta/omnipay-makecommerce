@@ -6,27 +6,20 @@ on:
     branches: [ main ]
 
 jobs:
-  phpcs:
+  phpstan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
       - name: Install PHP
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.1'
+          coverage: none
+          tools: composer:v2
 
       - name: Install dependencies
-        uses: php-actions/composer@v6
+        run: composer install --no-interaction --no-progress --prefer-dist
 
       - name: Run PHPStan
-        uses: php-actions/phpstan@v3
-        with:
-          path: src/
-
-      - name: Run Psalm
-        uses: docker://vimeo/psalm-github-actions
-
-      - name: Run Phan
-        uses: k1LoW/phan-action@v0
-
+        run: composer stan

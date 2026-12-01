@@ -1,59 +1,82 @@
 {
-  "name": "ophpl/omnipay-maksekeskus",
+  "name": "nedarta/omnipay-makecommerce",
   "type": "library",
-  "description": "Maksekeskus gateway for Omnipay payment processing library",
+  "description": "MakeCommerce (Maksekeskus) gateway for the Omnipay payment processing library",
   "keywords": [
     "maksekeskus",
+    "makecommerce",
     "gateway",
     "merchant",
     "omnipay",
     "pay",
     "payment",
-    "purchase"
+    "purchase",
+    "refund"
   ],
-  "homepage": "https://github.com/ophpl/omnipay-maksekeskus",
+  "homepage": "https://github.com/nedarta/omnipay-makecommerce",
   "license": "MIT",
   "authors": [
     {
       "name": "Stanislav Prokopov",
       "email": "stanislav.prokopov@gmail.com"
+    },
+    {
+      "name": "nedarta contributors",
+      "homepage": "https://github.com/nedarta/omnipay-makecommerce/graphs/contributors"
     }
   ],
+  "support": {
+    "issues": "https://github.com/nedarta/omnipay-makecommerce/issues",
+    "source": "https://github.com/nedarta/omnipay-makecommerce"
+  },
   "config": {
     "sort-packages": true,
     "optimize-autoloader": true,
     "platform": {
-      "php": "8.0.2"
+      "php": "8.1.0"
     }
   },
   "autoload": {
     "psr-4": {
-      "Omnipay\\Maksekeskus\\": "src/"
+      "nedarta\\Omnipay\\MakeCommerce\\": "src/"
     }
   },
   "autoload-dev": {
     "psr-4": {
-      "Omnipay\\Maksekeskus\\Tests\\": "tests/"
+      "nedarta\\Omnipay\\MakeCommerce\\Tests\\": "tests/"
     }
   },
   "require": {
-    "omnipay/common": "^3.2",
-    "maksekeskus/maksekeskus-php": "^1.4.3"
+    "php": "^8.1",
+    "maksekeskus/makecommerce-php-sdk": "^1.1",
+    "omnipay/common": "^3.2"
   },
   "require-dev": {
-    "phpunit/phpunit": "^8.5|^9",
-    "omnipay/tests": "^4",
-    "friendsofphp/php-cs-fixer": "^v3.0"
+    "friendsofphp/php-cs-fixer": "^3.0",
+    "omnipay/tests": "^4.2",
+    "phpstan/phpstan": "^2.0",
+    "phpunit/phpunit": "^10.5"
   },
   "scripts": {
     "test": [
-      "@php -d date.timezone=UTC vendor/bin/phpunit -c phpunit.xml.dist"
+      "@php vendor/bin/phpunit -c phpunit.xml.dist"
     ],
     "lint": [
-      "vendor/bin/php-cs-fixer fix src --ansi --no-interaction --dry-run --diff --verbose"
+      "@php vendor/bin/php-cs-fixer fix --ansi --no-interaction --dry-run --diff"
     ],
     "fix": [
-      "vendor/bin/php-cs-fixer fix src"
+      "@php vendor/bin/php-cs-fixer fix --ansi --no-interaction"
+    ],
+    "stan": [
+      "@php vendor/bin/phpstan analyse --no-progress"
+    ],
+    "check": [
+      "@composer validate --strict",
+      "@lint",
+      "@stan",
+      "@test"
     ]
-  }
+  },
+  "prefer-stable": true,
+  "minimum-stability": "stable"
 }

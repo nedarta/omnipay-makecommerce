@@ -1,151 +1,185 @@
 <?php
 
-namespace Omnipay\Maksekeskus\Message;
+declare(strict_types=1);
 
-abstract class AbstractRequest extends \Omnipay\Common\Message\AbstractRequest
+namespace nedarta\Omnipay\MakeCommerce\Message;
+
+use nedarta\Omnipay\MakeCommerce\ApiClientInterface;
+use nedarta\Omnipay\MakeCommerce\MakeCommerceApiClient;
+use Omnipay\Common\Exception\InvalidRequestException;
+use Omnipay\Common\Message\AbstractRequest as OmnipayAbstractRequest;
+
+/**
+ * Base class for all MakeCommerce requests.
+ *
+ * Holds the shared gateway parameters (credentials, preferred payment method,
+ * customer language) and provides access to the MakeCommerce API client.
+ */
+abstract class AbstractRequest extends OmnipayAbstractRequest
 {
+    private ?ApiClientInterface $apiClient = null;
+
     /**
-     * Get shop id.
+     * Get the shop ID.
      *
-     * @return string shop id
+     * @return string|null The shop ID from the MakeCommerce merchant portal.
      */
-    public function getShopId()
+    public function getShopId(): ?string
     {
         return $this->getParameter('shopId');
     }
 
     /**
-     * Set shop id.
+     * Set the shop ID.
      *
-     * @param string $value shop id
-     *
+     * @param string|null $value The shop ID from the MakeCommerce merchant portal.
      * @return $this
      */
-    public function setShopId($value)
+    public function setShopId(?string $value): self
     {
         return $this->setParameter('shopId', $value);
     }
 
     /**
-     * Get key publishable.
+     * Get the secret API key.
      *
-     * @return string key publishable
+     * @return string|null The secret API key from the MakeCommerce merchant portal.
      */
-    public function getKeyPublishable()
-    {
-        return $this->getParameter('keyPublishable');
-    }
-
-    /**
-     * Set key publishable.
-     *
-     * @param string $value key publishable
-     *
-     * @return $this
-     */
-    public function setKeyPublishable($value)
-    {
-        return $this->setParameter('keyPublishable', $value);
-    }
-
-    /**
-     * Get key secret.
-     *
-     * @return string key secret
-     */
-    public function getKeySecret()
+    public function getKeySecret(): ?string
     {
         return $this->getParameter('keySecret');
     }
 
     /**
-     * Set key secret.
+     * Set the secret API key.
      *
-     * @param string $value key secret
-     *
+     * @param string|null $value The secret API key from the MakeCommerce merchant portal.
      * @return $this
      */
-    public function setKeySecret($value)
+    public function setKeySecret(?string $value): self
     {
         return $this->setParameter('keySecret', $value);
     }
 
     /**
-     * Get payment method.
+     * Get the publishable key.
      *
-     * @return string payment method
+     * @deprecated The publishable key is not used by the current MakeCommerce
+     *             API integration and is accepted for backwards compatibility only.
+     * @return string|null The publishable key, if one was configured.
      */
-    public function getPaymentMethod()
+    public function getKeyPublishable(): ?string
     {
-        return $this->getParameter('paymentMethod');
+        return $this->getParameter('keyPublishable');
     }
 
     /**
-     * Set payment method.
+     * Set the publishable key.
      *
-     * @param string $value payment method
-     *
+     * @deprecated The publishable key is not used by the current MakeCommerce
+     *             API integration and is accepted for backwards compatibility only.
+     * @param string|null $value The publishable key.
      * @return $this
      */
-    public function setPaymentMethod($value)
+    public function setKeyPublishable(?string $value): self
     {
-        return $this->setParameter('paymentMethod', $value);
+        return $this->setParameter('keyPublishable', $value);
     }
 
     /**
-     * Get locale.
+     * Get the locale.
      *
-     * @return string locale
+     * @return string|null Locale in ISO 639-1 / IETF format, e.g. `en` or `et_EE`.
      */
-    public function getLocale()
+    public function getLocale(): ?string
     {
         return $this->getParameter('locale');
     }
 
     /**
-     * Set locale.
+     * Set the locale.
      *
-     * @param string $value locale
-     *
+     * @param string|null $value Locale in ISO 639-1 / IETF format, e.g. `en` or `et_EE`.
      * @return $this
      */
-    public function setLocale($value)
+    public function setLocale(?string $value): self
     {
         return $this->setParameter('locale', $value);
     }
 
     /**
-     * Get language, if not set fallback to locale.
+     * Get the customer language, falling back to the primary language of the locale.
      *
-     * @return string language
+     * @return string|null Two-letter language code, or NULL when neither is set.
      */
-    public function getLanguage()
+    public function getLanguage(): ?string
     {
         $language = $this->getParameter('language');
 
-        if (empty($language)) {
+        if ($language === null || $language === '') {
             $locale = $this->getLocale();
 
-            if (empty($locale)) {
-                return "";
+            if ($locale === null || $locale === '') {
+                return null;
             }
 
-            // convert to IETF locale tag if other style is provided and then get first part, primary language
+            // Convert e.g. `et_EE` to the primary language subtag `et`.
             $language = strtok(str_replace('_', '-', $locale), '-');
         }
 
-        return strtolower($language);
+        $language = strtolower((string) $language);
+
+        return $language !== '' ? $language : null;
     }
 
     /**
-     * Set language.
+     * Set the customer language.
      *
-     * @param string $value language
-     *
+     * @param string|null $value Two-letter language code, e.g. `en`.
      * @return $this
      */
-    public function setLanguage($value)
+    public function setLanguage(?string $value): self
     {
         return $this->setParameter('language', $value);
+    }
+
+    /**
+     * Inject an API client instead of letting the request build one from the
+     * configured credentials.
+     *
+     * Primarily useful in tests; in normal usage the client is created
+     * automatically from the `shopId` and `keySecret` parameters.
+     *
+     * @param ApiClientInterface $apiClient The API client to use.
+     * @return $this
+     */
+    public function setApiClient(ApiClientInterface $apiClient): self
+    {
+        $this->apiClient = $apiClient;
+
+        return $this;
+    }
+
+    /**
+     * Get the MakeCommerce API client.
+     *
+     * @throws InvalidRequestException When no client was injected and the credentials are missing.
+     */
+    protected function getClient(): ApiClientInterface
+    {
+        if ($this->apiClient !== null) {
+            return $this->apiClient;
+        }
+
+        $shopId = (string) $this->getShopId();
+        $secretKey = (string) $this->getKeySecret();
+
+        if ($shopId === '' || $secretKey === '') {
+            throw new InvalidRequestException(
+                'Your shop ID and secret key are required to communicate with the MakeCommerce API.'
+            );
+        }
+
+        return new MakeCommerceApiClient($shopId, $secretKey, (bool) $this->getTestMode());
     }
 }

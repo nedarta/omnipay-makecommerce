@@ -1,6 +1,9 @@
 *.iml
 .idea/
+.php-cs-fixer.cache
+.phpunit.result.cache
+.phpunit.cache
+.serena/
 /vendor
-composer.lock
 composer.phar
 phpunit.xml

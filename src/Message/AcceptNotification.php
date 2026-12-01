@@ -1,66 +1,94 @@
 <?php
 
-namespace Omnipay\Maksekeskus\Message;
+declare(strict_types=1);
 
-use Omnipay\Common\Exception\RuntimeException;
+namespace nedarta\Omnipay\MakeCommerce\Message;
+
+use Omnipay\Common\Exception\InvalidRequestException;
 use Omnipay\Common\Message\NotificationInterface;
-use Omnipay\Common\Message\ResponseInterface;
 
-use Maksekeskus\Maksekeskus;
-
+/**
+ * MakeCommerce server-to-server notification request.
+ *
+ * MakeCommerce POSTs a `payment_return` message to the `notification_url`
+ * configured on the transaction. The message body is form-encoded and carries
+ * the same `json` and `mac` parameters as the browser return.
+ *
+ * The MAC is verified while parsing the notification; when the signature is
+ * missing or invalid, {@see getData()} returns NULL and
+ * {@see getTransactionStatus()} reports {@see NotificationInterface::STATUS_FAILED}.
+ * The handler should still respond with HTTP 200 — MakeCommerce retries the
+ * notification otherwise.
+ *
+ * @link https://developer.makecommerce.net/guides/custom-api/RegularPaymentFlow
+ */
 class AcceptNotification extends AbstractRequest implements NotificationInterface
 {
+    /** @var array<string, mixed>|null Verified notification payload; NULL when unverified. */
+    private ?array $data = null;
 
-    protected $data;
+    /** Whether the notification carried a valid MAC signature. */
+    private bool $verified = false;
 
     /**
-     * Initialize the object with parameters, and try to parse the notification payload.
+     * Initialize the request and verify the notification payload.
      *
-     * If any unknown parameters passed, they will be ignored.
-     * If payload was parsed correctly and signature is valid, then response will contain the parsed payload data.
-     *
-     * @param array $parameters An associative array of parameters
-     *
+     * @param array<string, mixed> $parameters Gateway parameters (credentials, ...).
      * @return $this
-     * @throws RuntimeException
      */
-    public function initialize(array $parameters = array())
+    public function initialize(array $parameters = [])
     {
         parent::initialize($parameters);
 
-        $request = [
-            'json' => $this->httpRequest->get('json'),
-            'mac' => $this->httpRequest->get('mac'),
-        ];
+        $json = $this->httpRequest->get('json');
+        $mac = $this->httpRequest->get('mac');
 
-        $client = new Maksekeskus($this->getShopId(), $this->getKeyPublishable(), $this->getKeySecret(), $this->getTestMode());
+        if (is_string($json) && $json !== '' && is_string($mac) && $mac !== '') {
+            try {
+                $verified = $this->getClient()->verifyMac($json, $mac);
+            } catch (InvalidRequestException) {
+                // Credentials are not configured; the payload cannot be verified.
+                $verified = false;
+            }
 
-        if ($client->verifyMac($request)) {
-            $this->data = $client->extractRequestData($request, false);
+            if ($verified) {
+                $payload = json_decode($json, true);
+
+                if (is_array($payload)) {
+                    $this->data = $payload;
+                    $this->verified = true;
+                }
+            }
         }
 
         return $this;
     }
 
     /**
-     * Get the raw data array for this message.
-     * The raw data is from the notification payload.
-     *
-     * @return mixed
+     * Whether the notification carried a valid MAC signature.
      */
-    public function getData()
+    public function isSignatureValid(): bool
+    {
+        return $this->verified;
+    }
+
+    /**
+     * Get the raw notification payload.
+     *
+     * @return array<string, mixed>|null NULL when the payload is missing or the MAC is invalid.
+     */
+    public function getData(): ?array
     {
         return $this->data;
     }
 
     /**
-     * There is nothing to send in order to response to this webhook.
-     * The merchant site just needs to return a HTTP 200.
+     * {@inheritdoc}
      *
-     * @param  mixed $data The data to send
-     * @return ResponseInterface
+     * Nothing is sent back to MakeCommerce; the notification endpoint must
+     * simply respond with HTTP 200.
      */
-    public function sendData($data)
+    public function sendData($data): self
     {
         return $this;
     }
@@ -68,47 +96,118 @@ class AcceptNotification extends AbstractRequest implements NotificationInterfac
     /**
      * {@inheritdoc}
      */
-    public function getTransactionId()
+    public function isSuccessful(): bool
     {
-        return $this->data['reference'] ?? null;
+        return $this->getTransactionStatus() === NotificationInterface::STATUS_COMPLETED;
     }
 
     /**
      * {@inheritdoc}
      */
-    public function getTransactionReference()
+    public function isRedirect(): bool
     {
-        return $this->data['transaction'] ?? null;
+        return false;
+    }
+
+    /**
+     * {@inheritdoc}
+     *
+     * TRUE when the payment was cancelled or expired.
+     */
+    public function isCancelled(): bool
+    {
+        $status = $this->getStatus();
+
+        return $status !== null && TransactionStatuses::isCancelled($status);
+    }
+
+    /**
+     * Whether the transaction was partially or fully refunded.
+     */
+    public function isRefunded(): bool
+    {
+        $status = $this->getStatus();
+
+        return $status !== null && TransactionStatuses::isRefunded($status);
+    }
+
+    /**
+     * {@inheritdoc}
+     *
+     * The merchant reference that was sent with the purchase request.
+     */
+    public function getTransactionId(): ?string
+    {
+        $reference = $this->data['reference'] ?? null;
+
+        return is_string($reference) && $reference !== '' ? $reference : null;
+    }
+
+    /**
+     * {@inheritdoc}
+     *
+     * The MakeCommerce transaction ID.
+     */
+    public function getTransactionReference(): ?string
+    {
+        $transaction = $this->data['transaction'] ?? null;
+
+        return is_string($transaction) && $transaction !== '' ? $transaction : null;
+    }
+
+    /**
+     * {@inheritdoc}
+     *
+     * Maps the MakeCommerce status onto the Omnipay notification statuses.
+     * Note that refunded transactions report {@see NotificationInterface::STATUS_FAILED};
+     * use {@see isRefunded()} to distinguish refunds from real failures.
+     */
+    public function getTransactionStatus(): string
+    {
+        $status = $this->getStatus();
+
+        if ($status === null) {
+            return NotificationInterface::STATUS_FAILED;
+        }
+
+        if (TransactionStatuses::isSuccessful($status)) {
+            return NotificationInterface::STATUS_COMPLETED;
+        }
+
+        if (TransactionStatuses::isPending($status)) {
+            return NotificationInterface::STATUS_PENDING;
+        }
+
+        return NotificationInterface::STATUS_FAILED;
     }
 
     /**
      * {@inheritdoc}
      */
-    public function getTransactionStatus()
+    public function getMessage(): string
     {
-        return match ($this->getCode()) {
-            'CREATED', 'APPROVED', 'PENDING' => NotificationInterface::STATUS_PENDING,
-            'COMPLETED' => NotificationInterface::STATUS_COMPLETED,
-            'CANCELLED', 'EXPIRED' => NotificationInterface::STATUS_FAILED,
-            'PART_REFUNDED', 'REFUNDED' => NotificationInterface::STATUS_FAILED,
-            default => NotificationInterface::STATUS_FAILED,
-        };
-    }
+        if (!$this->verified) {
+            return 'The notification MAC signature is missing or invalid.';
+        }
 
-    /**
-     * {@inheritdoc}
-     */
-    public function getMessage()
-    {
+        $status = $this->getStatus();
+
+        if ($status !== null && TransactionStatuses::isRefunded($status)) {
+            return $status === TransactionStatuses::REFUNDED
+                ? 'The transaction amount has been fully refunded.'
+                : 'The transaction amount has been partially refunded.';
+        }
+
         return '';
     }
 
     /**
-     * {@inheritdoc}
+     * The raw MakeCommerce transaction status of the notification.
      */
-    protected function getCode()
+    public function getStatus(): ?string
     {
-        return $this->data['status'] ?? null;
-    }
+        $status = $this->data['status'] ?? null;
 
+        return is_string($status) && $status !== '' ? $status : null;
+    }
 }

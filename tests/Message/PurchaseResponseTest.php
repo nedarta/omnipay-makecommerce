@@ -1,127 +1,113 @@
 <?php
 
-namespace Omnipay\Maksekeskus\Tests\Message;
+declare(strict_types=1);
 
-use Omnipay\Maksekeskus\Message\PurchaseRequest;
-use Omnipay\Maksekeskus\Message\PurchaseResponse;
+namespace nedarta\Omnipay\MakeCommerce\Tests\Message;
+
+use nedarta\Omnipay\MakeCommerce\Message\PurchaseRequest;
+use nedarta\Omnipay\MakeCommerce\Message\PurchaseResponse;
 use Omnipay\Tests\TestCase;
 
 class PurchaseResponseTest extends TestCase
 {
-    /**
-     * @var PurchaseRequest
-     */
-    protected $request;
+    private PurchaseRequest $request;
 
     public function setUp(): void
     {
         parent::setUp();
+
         $this->request = new PurchaseRequest($this->getHttpClient(), $this->getHttpRequest());
     }
 
-    public function testRedirect()
+    private function createResponse(array $data, ?string $paymentMethod = null): PurchaseResponse
     {
-        $response = new PurchaseResponse(
-            $this->request,
-            array(
-                '_links' => array(
-                    'Pay' => array(
-                        'href' => 'https://api.maksekeskus.ee/v1/transactions/some-transaction-uuid/payments'
-                    ),
-                    'self' => array(
-                        'href' => 'https://api.maksekeskus.ee/v1/transactions/some-transaction-uuid'
-                    )
-                ),
-                'amount' => 150.25,
-                'channel' => null,
-                'country' => null,
-                'created_at' => "2022-01-01T12:13:00+0000",
-                'currency' => "EUR",
-                'customer' => array(
-                    'created_at' => "2022-01-01T12:13:00+0000",
-                    'email' => "test@maksekeskus.ee",
-                    'id' => "some-customer-uuid",
-                    'ip' => "127.0.0.1",
-                    'ip_country' => "ee",
-                    'locale' => "en",
-                    'name' => "some-name",
-                    'object' => "customer",
-                ),
-                'id' => "some-transaction-uuid",
-                'merchant_data' => "Test Transaction Reference",
-                'method' => null,
-                'object' => "transaction",
-                'payment_methods' => array(
-                    'banklinks' => array(
-                        array(
-                            'channel' => "Swedbank EE",
-                            'countries' => array(
-                                'ee'
-                            ),
-                            'country' => "ee",
-                            'display_name' => "Swedbank",
-                            'logo_url' => "https://static.maksekeskus.ee/img/channel/lnd/swedbank.png",
-                            'max_amount' => 100000,
-                            'name' => "swedbank",
-                            'url' => "https://payment.maksekeskus.ee/banklink.html?method=EE_SWED&trx=some-transaction-uuid",
-                        )
-                    ),
-                    'cards' => array(),
-                    'other' => array(
-                        array(
-                            'name' => "redirect",
-                            'url' => "https://payment.maksekeskus.ee/pay.html?trx=some-transaction-uuid",
-                        )
-                    ),
-                    'payLater' => array(
-                        array(
-                            'channel' => "Liisi ID EE",
-                            'countries' => array(
-                                'ee',
-                            ),
-                            'country' => "ee",
-                            'display_name' => "Liisi ID",
-                            'logo_url' => "https://static.maksekeskus.ee/img/channel/lnd/liisi_ee.png",
-                            'max_amount' => 100000,
-                            'min_amount' => 75,
-                            'name' => "liisi_ee",
-                            'url' => "https://payment.maksekeskus.ee/pay-later.html?method=EE_LIISI_EE&trx=some-transaction-uuid",
-                        ),
-                    ),
-                ),
-                'recurring_required' => false,
-                'reference' => "Reference",
-                'status' => "CREATED",
-                'transaction_url' => array(
-                    'cart_url' => null,
-                    'return_url' => array(
-                        'method' => 'POST',
-                        'url' => 'https://www.example.com/return.html'
-                    ),
-                    'cancel_url' => array(
-                        'method' => 'POST',
-                        'url' => 'https://www.example.com/cancel.html'
-                    ),
-                    'notification_url' => array(
-                        'method' => 'POST',
-                        'url' => 'https://www.example.com/callback.html'
-                    )
-                ),
-                'type' => null,
-            ),
-            'redirect'
-        );
+        return new PurchaseResponse($this->request, $data, $paymentMethod);
+    }
+
+    private function transactionData(): array
+    {
+        return [
+            'id' => 'some-transaction-uuid',
+            'reference' => 'T12345',
+            'status' => 'CREATED',
+            'amount' => '15.34',
+            'currency' => 'EUR',
+            'payment_methods' => [
+                'banklinks' => [
+                    [
+                        'name' => 'swedbank',
+                        'display_name' => 'Swedbank',
+                        'url' => 'https://payment.maksekeskus.ee/open-banking.html?method=EE_SWED&trx=some-transaction-uuid',
+                    ],
+                ],
+                'cards' => [],
+                'payLater' => [
+                    [
+                        'name' => 'liisi_ee',
+                        'url' => 'https://payment.maksekeskus.ee/pay-later.html?method=EE_LIISI_EE&trx=some-transaction-uuid',
+                    ],
+                ],
+                'other' => [
+                    [
+                        'name' => 'redirect',
+                        'url' => 'https://payment.maksekeskus.ee/pay.html?trx=some-transaction-uuid',
+                    ],
+                ],
+            ],
+        ];
+    }
+
+    public function testRedirectToPreferredPaymentMethod(): void
+    {
+        $response = $this->createResponse($this->transactionData(), 'swedbank');
 
         $this->assertFalse($response->isSuccessful());
-        $this->assertFalse($response->isCancelled());
-        $this->assertFalse($response->isPending());
+        $this->assertTrue($response->isPending());
         $this->assertTrue($response->isRedirect());
-        $this->assertNull($response->getCode());
-        $this->assertNull($response->getMessage());
-        $this->assertNull($response->getTransactionId());
-        $this->assertSame('some-transaction-uuid', $response->getTransactionReference());
-        $this->assertSame('https://payment.maksekeskus.ee/pay.html?trx=some-transaction-uuid', $response->getRedirectUrl());
+        $this->assertSame(
+            'https://payment.maksekeskus.ee/open-banking.html?method=EE_SWED&trx=some-transaction-uuid',
+            $response->getRedirectUrl()
+        );
         $this->assertSame('GET', $response->getRedirectMethod());
-        $this->assertEmpty($response->getRedirectData());
+        $this->assertSame([], $response->getRedirectData());
+        $this->assertSame('some-transaction-uuid', $response->getTransactionReference());
+        $this->assertSame('T12345', $response->getTransactionId());
+        $this->assertSame('CREATED', $response->getCode());
+        $this->assertNull($response->getMessage());
+    }
+
+    public function testRedirectFallsBackToPaymentPage(): void
+    {
+        $response = $this->createResponse($this->transactionData());
+
+        $this->assertTrue($response->isRedirect());
+        $this->assertSame('https://payment.maksekeskus.ee/pay.html?trx=some-transaction-uuid', $response->getRedirectUrl());
+    }
+
+    public function testRedirectFallsBackWhenPreferredMethodIsMissing(): void
+    {
+        $response = $this->createResponse($this->transactionData(), 'seb');
+
+        $this->assertTrue($response->isRedirect());
+        $this->assertSame('https://payment.maksekeskus.ee/pay.html?trx=some-transaction-uuid', $response->getRedirectUrl());
+    }
+
+    public function testNoRedirectWhenNoPaymentMethods(): void
+    {
+        $data = $this->transactionData();
+        $data['payment_methods'] = [];
+
+        $response = $this->createResponse($data);
+
+        $this->assertFalse($response->isRedirect());
+        $this->assertSame('', $response->getRedirectUrl());
+    }
+
+    public function testNoRedirectWhenPaymentMethodsMissing(): void
+    {
+        $response = $this->createResponse(['id' => 'txn']);
+
+        $this->assertFalse($response->isRedirect());
+        $this->assertSame('', $response->getRedirectUrl());
     }
 }
