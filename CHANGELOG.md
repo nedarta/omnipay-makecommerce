@@ -5,6 +5,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-12-01
+
+### Fixed
+
+- Symfony 7 compatibility: `Symfony\Component\HttpFoundation\Request::get()`
+  was removed in Symfony 7 (which `omnipay/common` permits); callback
+  parameter handling now reads the `json`/`mac` parameters from the query and
+  request parameter bags directly. Previously `acceptNotification()` (and
+  `completePurchase()` on Symfony 7 installs) could fatal when instantiated.
+
 ## [2.0.0] - 2026-12-01
 
 Complete modernisation of the package. **This is a breaking release** — see
